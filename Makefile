@@ -33,3 +33,8 @@ lint:
 	golangci-lint run --max-issues-per-linter=0 --max-same-issues=0
 
 .PHONY: all build test e2e e2e-install lint
+
+.PHONY: codex
+codex:
+	mkdir -p .bin
+	go build -o .bin/agterm-codex-hub ./app/agterm-codex-hub

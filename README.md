@@ -1,3 +1,70 @@
+# agterm-codex-hub
+
+Run Codex tasks from a project dashboard inside [agterm](https://github.com/umputun/agterm) on macOS. Codex handles both the work and optional supervision. No Claude account, plugin, hooks or Hub setup wizard are required.
+
+This fork of [umputun/agterm-hub](https://github.com/umputun/agterm-hub) adds a separate Go command. It shares the agterm socket client and the isolated Codex runner used for forge judgments. The original `agterm-hub` command and its state stay separate.
+
+## Install
+
+Tested with agterm 0.51.1, Codex CLI 0.165.0 and Go 1.27. Sign in with `codex login`. From the cloned fork, build the binary and put it on your PATH.
+
+```sh
+make codex
+mkdir -p "$HOME/.local/bin"
+ln -s "$PWD/.bin/agterm-codex-hub" "$HOME/.local/bin/agterm-codex-hub"
+```
+
+In an agterm shell, change to a project directory you trust, then run
+
+```sh
+agterm-codex-hub doctor
+agterm-codex-hub open
+```
+
+The board runs in the foreground with a loopback web page over the current pane. Close the overlay and press Ctrl+C to stop the server. Workers have separate agterm sessions and can finish independently. Open the board again in the same window and directory to see the saved history.
+
+## Work with tasks
+
+- **Start task** launches a new Codex thread. Use **Show session** to jump to the worker while it runs. The terminal closes when the turn ends.
+- **Send follow-up** resumes the saved thread by ID in a fresh session. The board keeps a record of each turn. The send shortcut is ⌘Enter. Drafts last until the page closes.
+- **Ask supervisor** suggests a new task or one of the 20 most recent resumable tasks. It sees your message and short excerpts of their last prompts and replies. You choose the destination and press Send.
+- **Review progress** asks the supervisor about the original and latest requests, current status and latest reply. It can flag missing evidence and suggest next steps. It cannot inspect files, approve actions or dispatch work.
+- **Stop** cancels a pending launch or asks the worker to terminate its process group. Check the working tree for partial edits. A missing heartbeat for 90 seconds marks a turn interrupted on the next refresh. There is no automatic replay.
+
+Use another shell in the same agterm window and directory for CLI access. Replace 12 with the number from `tasks`.
+
+```sh
+agterm-codex-hub new 'Explain the failing test before making changes'
+agterm-codex-hub tasks
+agterm-codex-hub task 12
+agterm-codex-hub reply 12 'Add a regression test'
+agterm-codex-hub stop 12
+```
+
+## Execution and storage
+
+Workers run `codex exec --json --sandbox workspace-write --skip-git-repo-check` with the prompt on stdin. They inherit the local Codex configuration and authentication. The worker model defaults to your CLI setting. To override it, put one supported model ID in `~/.config/agterm-codex-hub/model`. The supervisor uses ephemeral, read-only Codex with user configuration and tools disabled. Supervisor calls and worker turns use your Codex allowance.
+
+Only run tasks in trusted directories. Different tasks can edit the same checkout concurrently. Use separate worktrees to isolate changes. This version tracks Hub-launched sessions only. Interactive approval forwarding, automatic routing, a cross-project inbox and attachment to arbitrary running Codex sessions are outside this version.
+
+The private SQLite file at `~/Library/Application Support/agterm-codex-hub/tasks.sqlite` stores prompts, replies, status, timestamps and identifiers in plaintext. Keep the local dashboard URL private. Codex retains its own threads, which must stay available for follow-ups. User-supplied task text is rendered as plain text.
+
+## Development
+
+```sh
+go build ./...
+go vet ./...
+go test ./...
+go test -race -gcflags=modernc.org/sqlite/lib=-race=false ./app/agterm-codex-hub ./app/forge ./app/agterm
+make codex
+```
+
+The module path remains upstream-compatible. The upstream build and release targets still produce the original binary. Use `make codex` for this fork's dashboard.
+
+<details>
+<summary>Original upstream README for the Claude-based command</summary>
+
+
 # agterm-hub
 
 agterm-hub is a session in the terminal [agterm](https://github.com/umputun/agterm) where you work with tasks, and it
@@ -281,3 +348,5 @@ Ideas and questions go to [Discussions](https://github.com/umputun/agterm-hub/di
 ## License
 
 MIT
+
+</details>

@@ -28,6 +28,7 @@ type Input struct {
 
 // NewSession is a session to open, last in its workspace.
 type NewSession struct {
+	Command   string // optional foreground command, bound when the session is created
 	Window    string
 	Workspace string // name of the workspace, made when it is missing; "" puts it outside of all
 	Cwd       string
@@ -150,7 +151,7 @@ func (c *Client) NewSession(ctx context.Context, s NewSession) (string, error) {
 	if s.Window == "" {
 		return "", &RefusedError{Cmd: cmd, Text: "no window was named"}
 	}
-	a := args{Window: s.Window, Cwd: s.Cwd, Name: s.Name, NoSelect: !s.Select}
+	a := args{Window: s.Window, Cwd: s.Cwd, Name: s.Name, Command: s.Command, NoSelect: !s.Select}
 	if s.Workspace == "" {
 		a.Workspace = "root"
 	} else {

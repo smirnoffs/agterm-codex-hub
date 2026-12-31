@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codex Hub</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111418;color:#edf1f3;font:15px/1.5 system-ui;color-scheme:dark}
+main{height:100dvh;display:grid;grid-template-columns:clamp(245px,29vw,350px) 1fr}
+aside,article{min-width:0;display:flex;flex-direction:column;padding:22px;gap:14px}
+aside{background:#181d23;border-right:1px solid #30373f;min-height:0}article{min-height:0;max-width:980px;width:100%;margin:auto;height:100%}
+h1,h2,p{margin:0}h1{font-size:19px;letter-spacing:-.4px}h1 span{color:#80e4bc}h2{font-size:18px}
+small,#project,.hint{color:#a6b0bd;font-size:13px;overflow-wrap:anywhere}
+button,textarea{font:inherit;color:inherit;background:#232a32;border:1px solid #37404c;border-radius:9px;padding:9px 13px}
+button{cursor:pointer;font-weight:550;font-size:14px}button:hover,button[aria-current=true]{background:#2c3944;border-color:#76cfb2}
+button:disabled{opacity:.5;cursor:default}#send{background:#91e9c9;color:#10271f;border-color:transparent}
+nav,#log{overflow:auto;flex:1;min-height:0}nav button{display:block;width:100%;text-align:left;background:none;border-color:transparent;margin-bottom:5px}
+nav strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.running,.starting,.completed{color:#83ddb9}.failed,.interrupted,#error{color:#ffad98}
+section{padding:18px 0;border-top:1px solid #333a43}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:8px 0 16px}
+pre.ask{border-left:3px solid #78cdb2;padding-left:13px;color:#c2d7d4}
+textarea{width:100%;resize:vertical;min-height:84px;display:block;margin-bottom:10px}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}#send{margin-left:auto}
+#suggestion{background:#1b302d;border-radius:10px;padding:12px}#suggestion:empty,#error:empty{display:none}
+#suggestion button{margin-top:8px}#error{overflow-wrap:anywhere}
+@media(max-width:650px){main{grid-template-columns:1fr;grid-template-rows:30% 70%}article,aside{padding:12px;gap:7px}aside{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr}nav{grid-column:1/-1}#project{display:none}}
+</style>
+<main><aside><header><h1><span>◈</span> Codex Hub</h1><div id="project"></div></header>
+<button id="new">＋ New task</button><nav aria-label="Tasks"></nav></aside>
+<article><div class="row"><h2>New task</h2><div class="row" id="controls"></div></div>
+<div id="log"></div><div id="error" role="alert"></div><div id="suggestion" aria-live="polite"></div>
+<footer><textarea aria-label="Message to Codex" placeholder="Describe the work…"></textarea>
+<div class="row"><button id="route">Ask supervisor</button><button id="send">Start task ↵</button></div></footer>
+</article></main>
+<script>
+const $=q=>document.querySelector(q), key=location.hash.slice(1), input=$('textarea'), drafts=new Map()
+let selected=0, latest=0, busy=false, revision=0, request=crypto.randomUUID(), snapshot=''
+const el=(tag,text,cls='')=>{let e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
+function fail(e){$('#error').textContent=e.message}
+async function api(Op,ID=0,Message='',Request=''){
+ const r=await fetch('/api',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({Op,ID,Message,Request})})
+ if(!r.ok)throw Error(await r.text())
+ return r.json()
+}
+function choose(id){
+ if(busy)return
+ drafts.set(selected,[input.value,request]);selected=id
+ ;[input.value,request]=drafts.get(id)||['',crypto.randomUUID()]
+ $('#error').textContent='';$('#suggestion').replaceChildren();latest=0;snapshot=''
+ $('#send').disabled=true;$('#log').replaceChildren();refresh().catch(fail)
+}
+function button(label,fn){let b=el('button',label);b.onclick=()=>Promise.resolve(fn()).catch(fail);return b}
+async function refresh(){
+ const ticket=++revision,id=selected
+ const {Rows,Project}=await api('list')
+ const rows=Rows||[], history=id?(await api('list',id)).Rows||[]:[]
+ if(ticket!==revision)return
+ $('#project').textContent=Project
+ const signature=JSON.stringify([rows,history,busy],(k,v)=>k==='Updated'?undefined:v)
+ if(snapshot===signature)return
+ snapshot=signature
+ $('nav').replaceChildren(...rows.map(t=>{
+ let b=button('',()=>choose(t.Task));b.setAttribute('aria-current',t.Task===id)
+ b.append(el('small','#'+t.Task+'  ·  '+t.State,t.State),el('strong',t.Prompt));return b
+ }))
+ const t=history[0],active=t&&['starting','running','stopping'].includes(t.State)
+ latest=t?.ID||0
+ $('h2').textContent=t?'Task #'+id:'New task'
+ $('#controls').replaceChildren()
+ if(t&&!busy)$('#controls').append(button('Review progress',()=>work(async()=>{
+ const {Reason}=await api('assess',id);$('#suggestion').append(el('p',Reason))
+ },true)))
+ if(t?.State==='running')$('#controls').append(button('Show session',()=>api('focus',t.ID)))
+ if(active&&t.State!=='stopping')$('#controls').append(button('Stop',async()=>{await api('stop',t.ID);await refresh()}))
+ const log=$('#log'),end=log.scrollHeight-log.scrollTop-log.clientHeight<70
+ log.replaceChildren()
+ if(!t)log.append(el('p','Start a Codex task in '+Project),el('p','Ask the supervisor to suggest a new or existing task. You choose where to send the message.','hint'))
+ for(const turn of history.reverse()){
+ const s=el('section','')
+ s.append(el('small',turn.State+' · '+new Date(turn.Updated*1000).toLocaleString(),turn.State),el('pre',turn.Prompt,'ask'))
+ if(turn.Reply)s.append(el('pre',turn.Reply))
+ s.append(el('p',turn.Activity,'hint'),el('small',[turn.Thread&&'Thread '+turn.Thread,turn.Session&&'Session '+turn.Session].filter(Boolean).join(' · ')))
+ log.append(s)
+ }
+ if(end)log.scrollTop=log.scrollHeight
+ $('#send').disabled=busy||!!active||!!id&&!t?.Thread
+ $('#send').textContent=id?'Send follow-up':'Start task'
+ if(id&&!active&&!t?.Thread)log.append(el('p','No thread was saved. Start a new task to retry.','hint'))
+}
+async function work(fn,review=false){
+ if(busy||(!review&&!input.value.trim()))return
+ busy=true;$('#suggestion').textContent='Working…';input.disabled=true;$('#route').disabled=true;$('#send').disabled=true;$('#error').textContent=''
+ try{await fn()}catch(e){fail(e)}finally{if($('#suggestion').firstChild?.nodeType===3)$('#suggestion').firstChild.remove();busy=false;input.disabled=false;$('#route').disabled=false;snapshot='';refresh().catch(fail)}
+}
+$('#new').onclick=()=>choose(0)
+input.oninput=()=>{request=crypto.randomUUID();$('#suggestion').replaceChildren()}
+$('#send').onclick=()=>work(async()=>{
+ const task=await api('send',latest,input.value,request)
+ input.value='';drafts.delete(selected);request=crypto.randomUUID();selected=task;revision++;$('#log').replaceChildren()
+})
+$('#route').onclick=()=>work(async()=>{
+ const {Task,Reason}=await api('route',0,input.value)
+ $('#suggestion').append(el('p',Reason),button(Task?'Use task #'+Task:'Use new task',()=>{
+ if(busy||selected===Task)return $('#suggestion').replaceChildren()
+ if(drafts.get(Task)?.[0])throw Error('There is already a draft there. Open that task to review it.')
+ const text=input.value;input.value='';choose(Task);input.value=text;request=crypto.randomUUID()
+ }))
+})
+input.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter')$('#send').click()}
+async function poll(){try{await refresh()}catch(e){fail(e)}finally{setTimeout(poll,1800)}}
+poll()
+</script></html>
