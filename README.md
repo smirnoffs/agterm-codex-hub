@@ -43,6 +43,8 @@ agterm-codex-hub stop 12
 
 ## Execution and storage
 
+If agterm and your shell select different Codex installations, put the absolute executable path in `~/.config/agterm-codex-hub/codex-path` (for example `/opt/homebrew/bin/codex`). An invalid setting stops startup. Without this file Hub looks on PATH, then in `~/.local/bin`. Run `agterm-codex-hub doctor` to see the selected path.
+
 Workers run `codex exec --json --sandbox workspace-write --skip-git-repo-check` with the prompt on stdin. They inherit the local Codex configuration and authentication. The worker model defaults to your CLI setting. To override it, put one supported model ID in `~/.config/agterm-codex-hub/model`. The supervisor uses ephemeral, read-only Codex with user configuration and tools disabled. Supervisor calls and worker turns use your Codex allowance.
 
 Only run tasks in trusted directories. Different tasks can edit the same checkout concurrently. Use separate worktrees to isolate changes. This version tracks Hub-launched sessions only. Interactive approval forwarding, automatic routing, a cross-project inbox and attachment to arbitrary running Codex sessions are outside this version.

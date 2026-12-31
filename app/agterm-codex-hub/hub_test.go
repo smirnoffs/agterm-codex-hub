@@ -126,3 +126,21 @@ func TestBoardAccess(t *testing.T) {
 		require.Equal(t, tc.status, w.Code)
 	}
 }
+
+func TestConfiguredCodexPath(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".config", "agterm-codex-hub")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	file := filepath.Join(dir, "codex-path")
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(file, []byte(exe+"\n"), 0o600))
+	got, err := findCodex(home)
+	require.NoError(t, err)
+	require.Equal(t, exe, got)
+	for _, bad := range []string{"", "./codex", filepath.Join(dir, "missing")} {
+		require.NoError(t, os.WriteFile(file, []byte(bad), 0o600))
+		_, err = findCodex(home)
+		require.Error(t, err)
+	}
+}

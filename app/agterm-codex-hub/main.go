@@ -32,6 +32,22 @@ func main() {
 }
 
 func findCodex(home string) (string, error) {
+	// An agterm command session can have a different PATH from the launching shell.
+	data, readErr := os.ReadFile(filepath.Join(home, ".config", "agterm-codex-hub", "codex-path")) //nolint:gosec // user-owned configuration
+	if readErr == nil {
+		executable := strings.TrimSpace(string(data))
+		if !filepath.IsAbs(executable) {
+			return "", errors.New("codex-path must contain an absolute executable path")
+		}
+		resolved, lookupErr := exec.LookPath(executable)
+		if lookupErr != nil {
+			return "", fmt.Errorf("configured Codex executable: %w", lookupErr)
+		}
+		return resolved, nil
+	}
+	if !errors.Is(readErr, os.ErrNotExist) {
+		return "", fmt.Errorf("read codex-path: %w", readErr)
+	}
 	path, err := exec.LookPath("codex")
 	if err != nil {
 		path, err = exec.LookPath(filepath.Join(home, ".local", "bin", "codex"))
